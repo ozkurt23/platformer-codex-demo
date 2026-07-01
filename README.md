@@ -1,6 +1,6 @@
 # Canvas Coin Platformer
 
-A small browser-based 2D platform game built with plain HTML, CSS, and JavaScript Canvas.
+A browser-based 2D platform game built with plain HTML, CSS, and JavaScript Canvas.
 
 ## Run locally
 
@@ -21,15 +21,16 @@ http://localhost:8000
 - `ArrowLeft` or `A`: move left
 - `ArrowRight` or `D`: move right
 - `Space`, `W`, or `ArrowUp`: jump / double jump
-- `Shift` or `J`: dash
-- `Restart` button: reset the level
+- `Shift` or `J`: air dash
+- Hold `ArrowUp` or `W` while dashing: dash upward or diagonally
+- `R` or the `Restart` button: restart from the beginning
 
 ## Goal
 
-Collect every coin in the level. When all coins are collected, the win message appears.
+Climb the single tower level, avoid hazards, and collect every gem. Touching spikes, moving hazards, rotating hazards, or falling below the level restarts you from the beginning because there are no checkpoints yet.
 
 ## Files
 
 - `index.html`: page structure, canvas, score, and restart button
 - `style.css`: simple page and canvas styling
-- `src/main.js`: game state, input, physics, AABB collision, drawing, and game loop
+- `src/main.js`: game state, input, physics, camera, hazards, drawing, and game loop
