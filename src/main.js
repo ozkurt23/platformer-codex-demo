@@ -3,9 +3,27 @@ const ctx = canvas.getContext("2d");
 const scoreElement = document.getElementById("score");
 const restartButton = document.getElementById("restartButton");
 
-const gravity = 0.6;
+const gravity = 0.18;
 const keys = {};
 let frameCount = 0;
+
+// These frame-based values target a slow, readable platformer feel at about 60 FPS.
+// Acceleration still takes roughly two-thirds of a second to reach max speed.
+const maxMoveSpeed = 2.16;
+const groundAcceleration = 0.055;
+const airAcceleration = 0.035;
+const friction = 0.12;
+const maxFallSpeed = 4.5;
+const coyoteFrames = 8;
+const jumpBufferFrames = 8;
+const variableJumpFrames = 12;
+const shortJumpCut = 0.25;
+const maxAirJumps = 1;
+
+let coyoteCounter = 0;
+let jumpBufferCounter = 0;
+let variableJumpCounter = 0;
+let airJumpsRemaining = maxAirJumps;
 
 const startPlayer = {
   x: 60,
@@ -14,8 +32,7 @@ const startPlayer = {
   height: 48,
   velocityX: 0,
   velocityY: 0,
-  speed: 4,
-  jumpStrength: 13,
+  jumpStrength: 7.8,
   grounded: false
 };
 
@@ -48,6 +65,10 @@ let hasWon = false;
 function resetGame() {
   Object.assign(player, startPlayer);
 
+  coyoteCounter = 0;
+  jumpBufferCounter = 0;
+  variableJumpCounter = 0;
+  airJumpsRemaining = maxAirJumps;
   coinsCollected = 0;
   hasWon = false;
 
@@ -82,22 +103,74 @@ function coinBox(coin) {
 }
 
 function handleInput() {
-  player.velocityX = 0;
+  const movingLeft = keys.ArrowLeft || keys.KeyA;
+  const movingRight = keys.ArrowRight || keys.KeyD;
 
-  if (keys.ArrowLeft || keys.KeyA) {
-    player.velocityX = -player.speed;
+  const currentAcceleration = player.grounded ? groundAcceleration : airAcceleration;
+
+  if (movingLeft && !movingRight) {
+    player.velocityX -= currentAcceleration;
+  } else if (movingRight && !movingLeft) {
+    player.velocityX += currentAcceleration;
+  } else {
+    applyFriction();
   }
 
-  if (keys.ArrowRight || keys.KeyD) {
-    player.velocityX = player.speed;
+  player.velocityX = clamp(player.velocityX, -maxMoveSpeed, maxMoveSpeed);
+}
+
+function tryBufferedJump() {
+  if (jumpBufferCounter <= 0) {
+    return;
   }
 
-  const jumpPressed = keys.Space || keys.KeyW || keys.ArrowUp;
-
-  if (jumpPressed && player.grounded) {
-    player.velocityY = -player.jumpStrength;
-    player.grounded = false;
+  // Ground and coyote jumps are checked first, so a buffered press on landing
+  // becomes a normal jump as soon as collision marks the player grounded.
+  if (coyoteCounter > 0) {
+    startJump();
+    coyoteCounter = 0;
+    return;
   }
+
+  // Double jump state: one air jump is available after leaving the ground.
+  // It resets only when landing, and key repeat is ignored in the keydown handler.
+  if (airJumpsRemaining > 0) {
+    airJumpsRemaining -= 1;
+    startJump();
+  }
+}
+
+function startJump() {
+  player.velocityY = -player.jumpStrength;
+  player.grounded = false;
+  jumpBufferCounter = 0;
+  variableJumpCounter = variableJumpFrames;
+}
+
+function updateJumpTimers() {
+  if (jumpBufferCounter > 0) {
+    jumpBufferCounter -= 1;
+  }
+
+  if (variableJumpCounter > 0) {
+    variableJumpCounter -= 1;
+  }
+}
+
+function applyFriction() {
+  if (player.velocityX > 0) {
+    player.velocityX = Math.max(player.velocityX - friction, 0);
+  } else if (player.velocityX < 0) {
+    player.velocityX = Math.min(player.velocityX + friction, 0);
+  }
+}
+
+function clamp(value, minimum, maximum) {
+  return Math.max(minimum, Math.min(value, maximum));
+}
+
+function isJumpKey(code) {
+  return code === "Space" || code === "KeyW" || code === "ArrowUp";
 }
 
 function movePlayer() {
@@ -114,6 +187,7 @@ function movePlayer() {
   }
 
   player.velocityY += gravity;
+  player.velocityY = Math.min(player.velocityY, maxFallSpeed);
   player.y += player.velocityY;
   player.grounded = false;
 
@@ -123,11 +197,20 @@ function movePlayer() {
         player.y = platform.y - player.height;
         player.velocityY = 0;
         player.grounded = true;
+        variableJumpCounter = 0;
+        airJumpsRemaining = maxAirJumps;
       } else if (player.velocityY < 0) {
         player.y = platform.y + platform.height;
         player.velocityY = 0;
       }
     }
+  }
+
+  // Coyote time lets the player still jump for a few frames after leaving ground.
+  if (player.grounded) {
+    coyoteCounter = coyoteFrames;
+  } else if (coyoteCounter > 0) {
+    coyoteCounter -= 1;
   }
 
   // Keep the player inside the visible canvas horizontally.
@@ -160,7 +243,10 @@ function update() {
   }
 
   handleInput();
+  tryBufferedJump();
   movePlayer();
+  tryBufferedJump();
+  updateJumpTimers();
   collectCoins();
 }
 
@@ -339,11 +425,22 @@ window.addEventListener("keydown", function (event) {
     event.preventDefault();
   }
 
+  if (isJumpKey(event.code) && !event.repeat) {
+    jumpBufferCounter = jumpBufferFrames;
+  }
+
   keys[event.code] = true;
 });
 
 window.addEventListener("keyup", function (event) {
   keys[event.code] = false;
+
+  // Variable jump height only cuts speed during the early part of a jump.
+  // A quick tap cuts more upward speed, while a held jump keeps the full launch.
+  if (isJumpKey(event.code) && player.velocityY < 0 && variableJumpCounter > 0) {
+    player.velocityY *= shortJumpCut;
+    variableJumpCounter = 0;
+  }
 });
 
 restartButton.addEventListener("click", resetGame);
