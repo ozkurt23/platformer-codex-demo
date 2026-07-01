@@ -20,7 +20,8 @@ http://localhost:8000
 
 - `ArrowLeft` or `A`: move left
 - `ArrowRight` or `D`: move right
-- `Space`, `W`, or `ArrowUp`: jump
+- `Space`, `W`, or `ArrowUp`: jump / double jump
+- `Shift` or `J`: dash
 - `Restart` button: reset the level
 
 ## Goal

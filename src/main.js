@@ -19,11 +19,17 @@ const jumpBufferFrames = 8;
 const variableJumpFrames = 12;
 const shortJumpCut = 0.25;
 const maxAirJumps = 1;
+const dashSpeed = 6;
+const dashFrames = 8;
+const dashTrailFrames = 12;
 
 let coyoteCounter = 0;
 let jumpBufferCounter = 0;
 let variableJumpCounter = 0;
 let airJumpsRemaining = maxAirJumps;
+let dashCounter = 0;
+let dashTrailCounter = 0;
+let airDashAvailable = true;
 
 const startPlayer = {
   x: 60,
@@ -33,7 +39,8 @@ const startPlayer = {
   velocityX: 0,
   velocityY: 0,
   jumpStrength: 7.8,
-  grounded: false
+  grounded: false,
+  facing: 1
 };
 
 const player = { ...startPlayer };
@@ -69,6 +76,9 @@ function resetGame() {
   jumpBufferCounter = 0;
   variableJumpCounter = 0;
   airJumpsRemaining = maxAirJumps;
+  dashCounter = 0;
+  dashTrailCounter = 0;
+  airDashAvailable = true;
   coinsCollected = 0;
   hasWon = false;
 
@@ -110,13 +120,53 @@ function handleInput() {
 
   if (movingLeft && !movingRight) {
     player.velocityX -= currentAcceleration;
+    player.facing = -1;
   } else if (movingRight && !movingLeft) {
     player.velocityX += currentAcceleration;
+    player.facing = 1;
   } else {
     applyFriction();
   }
 
   player.velocityX = clamp(player.velocityX, -maxMoveSpeed, maxMoveSpeed);
+}
+
+function startDash() {
+  if (!airDashAvailable) {
+    return;
+  }
+
+  const movingLeft = keys.ArrowLeft || keys.KeyA;
+  const movingRight = keys.ArrowRight || keys.KeyD;
+  let dashDirection = player.facing;
+
+  if (movingLeft && !movingRight) {
+    dashDirection = -1;
+  } else if (movingRight && !movingLeft) {
+    dashDirection = 1;
+  }
+
+  // Dash state is separate from double jump state. It refreshes only on landing.
+  player.facing = dashDirection;
+  player.velocityX = dashDirection * dashSpeed;
+  player.velocityY = 0;
+  dashCounter = dashFrames;
+  dashTrailCounter = dashTrailFrames;
+  airDashAvailable = false;
+}
+
+function updateDashTimer() {
+  if (dashCounter > 0) {
+    dashCounter -= 1;
+  }
+
+  if (dashTrailCounter > 0) {
+    dashTrailCounter -= 1;
+  }
+}
+
+function isDashing() {
+  return dashCounter > 0;
 }
 
 function tryBufferedJump() {
@@ -173,7 +223,17 @@ function isJumpKey(code) {
   return code === "Space" || code === "KeyW" || code === "ArrowUp";
 }
 
+function isDashKey(code) {
+  return code === "ShiftLeft" || code === "ShiftRight" || code === "KeyJ";
+}
+
 function movePlayer() {
+  const wasGrounded = player.grounded;
+
+  if (isDashing()) {
+    player.velocityY = 0;
+  }
+
   player.x += player.velocityX;
 
   for (const platform of platforms) {
@@ -186,8 +246,10 @@ function movePlayer() {
     }
   }
 
-  player.velocityY += gravity;
-  player.velocityY = Math.min(player.velocityY, maxFallSpeed);
+  if (!isDashing()) {
+    player.velocityY += gravity;
+    player.velocityY = Math.min(player.velocityY, maxFallSpeed);
+  }
   player.y += player.velocityY;
   player.grounded = false;
 
@@ -204,6 +266,10 @@ function movePlayer() {
         player.velocityY = 0;
       }
     }
+  }
+
+  if (player.grounded && !wasGrounded) {
+    airDashAvailable = true;
   }
 
   // Coyote time lets the player still jump for a few frames after leaving ground.
@@ -242,11 +308,15 @@ function update() {
     return;
   }
 
-  handleInput();
-  tryBufferedJump();
+  if (!isDashing()) {
+    handleInput();
+    tryBufferedJump();
+  }
+
   movePlayer();
   tryBufferedJump();
   updateJumpTimers();
+  updateDashTimer();
   collectCoins();
 }
 
@@ -348,15 +418,20 @@ function drawCoins() {
 function drawPlayer() {
   const centerX = player.x + player.width / 2;
 
+  if (dashTrailCounter > 0) {
+    ctx.fillStyle = "rgba(14, 165, 233, 0.25)";
+    ctx.fillRect(player.x - player.facing * 18, player.y + 10, player.width, player.height - 14);
+  }
+
   ctx.fillStyle = "rgba(18, 48, 71, 0.22)";
   ctx.beginPath();
   ctx.ellipse(centerX, player.y + player.height + 4, player.width * 0.45, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = "#f97316";
+  ctx.fillStyle = isDashing() ? "#0ea5e9" : "#f97316";
   ctx.fillRect(player.x + 4, player.y + 12, player.width - 8, player.height - 12);
 
-  ctx.fillStyle = "#fb923c";
+  ctx.fillStyle = isDashing() ? "#67e8f9" : "#fb923c";
   ctx.beginPath();
   ctx.arc(centerX, player.y + 14, player.width * 0.43, 0, Math.PI * 2);
   ctx.fill();
@@ -420,13 +495,19 @@ window.addEventListener("keydown", function (event) {
     event.code === "ArrowLeft" ||
     event.code === "ArrowRight" ||
     event.code === "ArrowUp" ||
-    event.code === "Space"
+    event.code === "Space" ||
+    event.code === "ShiftLeft" ||
+    event.code === "ShiftRight"
   ) {
     event.preventDefault();
   }
 
   if (isJumpKey(event.code) && !event.repeat) {
     jumpBufferCounter = jumpBufferFrames;
+  }
+
+  if (isDashKey(event.code) && !event.repeat) {
+    startDash();
   }
 
   keys[event.code] = true;
