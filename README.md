@@ -1,6 +1,6 @@
 # Summit Gem Runner
 
-A browser-based 2D precision platformer built with plain HTML, CSS, and JavaScript Canvas. The art is original pixel-style Canvas drawing; there are no external assets, packages, or build tools.
+A browser-based 2D precision platformer built with plain HTML, CSS, and JavaScript Canvas. The game uses the CC0 Kenney Pixel Platformer asset pack for pixel-art sprites and keeps Canvas-drawn fallbacks if images fail to load. There are no npm packages or build tools.
 
 ## Run locally
 
@@ -36,6 +36,16 @@ The game starts at a menu instead of immediately launching the level.
 ## Goal
 
 Collect every gem, survive the hazards, and reach the finish gate. The finish opens only after all gems are collected.
+
+## Art assets
+
+The pixel assets are from Kenney Pixel Platformer: https://kenney.nl/assets/pixel-platformer
+
+License: Creative Commons CC0. Attribution is not required by the license, but this project keeps this note for clarity. Extracted files are stored in `assets/kenney-pixel-platformer/`.
+
+## Camera
+
+The camera uses horizontal center-follow and vertical deadzone behavior. Horizontally, the player stays near the center of the screen and `camera.x` clamps to world bounds. Vertically, small jumps inside the safe central band do not move the camera; the camera moves only when the player leaves that vertical band.
 
 ## Health
 
@@ -74,4 +84,5 @@ While editing, use movement keys to pan around the map.
 
 - `index.html`: page structure, menu, HUD, editor controls, canvas
 - `style.css`: page, menu, HUD, editor, and canvas styling
-- `src/main.js`: game state, movement, maps, health, camera, pixel drawing, hazards, editor, and game loop
+- `src/main.js`: game state, movement, maps, health, camera, sprite loading/fallback drawing, hazards, editor, and game loop
+- `assets/kenney-pixel-platformer/`: extracted CC0 image assets from Kenney Pixel Platformer

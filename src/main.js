@@ -50,6 +50,59 @@ const camera = { x: 0, y: 0 };
 const editorCamera = { x: 0, y: 0 };
 const player = {};
 
+const assetBase = "assets/kenney-pixel-platformer/Tiles";
+const sprites = {};
+
+const spriteFiles = {
+  playerIdle1: "Characters/tile_0006.png",
+  playerIdle2: "Characters/tile_0007.png",
+  playerRun1: "Characters/tile_0008.png",
+  playerRun2: "Characters/tile_0009.png",
+  playerJump: "Characters/tile_0018.png",
+  playerFall: "Characters/tile_0019.png",
+  playerDash: "Characters/tile_0021.png",
+  platformLeft: "tile_0000.png",
+  platformMid: "tile_0001.png",
+  platformRight: "tile_0002.png",
+  platformFill: "tile_0020.png",
+  spike: "tile_0068.png",
+  movingHazard: "tile_0012.png",
+  saw: "tile_0128.png",
+  gem1: "tile_0073.png",
+  gem2: "tile_0074.png",
+  heart: "tile_0044.png",
+  finish: "tile_0096.png",
+  hudHeart: "tile_0044.png",
+  bgCloud: "Backgrounds/tile_0008.png",
+  bgHill: "Backgrounds/tile_0012.png"
+};
+
+function loadSprites() {
+  for (const [name, file] of Object.entries(spriteFiles)) {
+    const image = new Image();
+    image.onload = function () { image.ready = true; };
+    image.onerror = function () { image.ready = false; };
+    image.src = `${assetBase}/${file}`;
+    sprites[name] = image;
+  }
+}
+
+function spriteReady(name) {
+  return sprites[name] && sprites[name].ready;
+}
+
+function drawSprite(name, x, y, width, height, flip = false, rotation = 0) {
+  if (!spriteReady(name)) return false;
+
+  ctx.save();
+  ctx.translate(x + width / 2, y + height / 2);
+  if (rotation !== 0) ctx.rotate(rotation);
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(sprites[name], -width / 2, -height / 2, width, height);
+  ctx.restore();
+  return true;
+}
+
 let activeMap = null;
 let activeMapName = "Default Map";
 let editorMap = null;
@@ -470,33 +523,33 @@ function updateCamera(snap = false) {
   const map = mode === "editor" ? editorMap : activeMap;
   if (!map) return;
 
-  const subjectX = mode === "editor" ? editorCamera.x + canvas.width / 2 : player.x + player.width / 2;
-  const subjectY = mode === "editor" ? editorCamera.y + canvas.height / 2 : player.y + player.height / 2;
+  if (mode === "editor") {
+    camera.x = clamp(editorCamera.x, 0, Math.max(0, map.world.width - canvas.width));
+    camera.y = clamp(editorCamera.y, 0, Math.max(0, map.world.height - canvas.height));
+    return;
+  }
 
-  // Deadzone camera: the center safe area is 75% of the center-to-edge distance.
-  // Small jumps inside this area do not move the camera; leaving it nudges camera just enough.
-  const deadzoneHalfWidth = canvas.width * 0.5 * 0.75;
+  const subjectX = player.x + player.width / 2;
+  const subjectY = player.y + player.height / 2;
+
+  // X camera: always center-follow horizontally so side exploration feels direct.
+  const targetX = clamp(subjectX - canvas.width / 2, 0, Math.max(0, map.world.width - canvas.width));
+
+  // Y camera: deadzone only. Small jumps inside this safe vertical band do not move camera.y.
   const deadzoneHalfHeight = canvas.height * 0.5 * 0.75;
-  let targetX = camera.x;
   let targetY = camera.y;
-  const left = camera.x + canvas.width / 2 - deadzoneHalfWidth;
-  const right = camera.x + canvas.width / 2 + deadzoneHalfWidth;
   const top = camera.y + canvas.height / 2 - deadzoneHalfHeight;
   const bottom = camera.y + canvas.height / 2 + deadzoneHalfHeight;
 
-  if (subjectX < left) targetX = subjectX - canvas.width / 2 + deadzoneHalfWidth;
-  if (subjectX > right) targetX = subjectX - canvas.width / 2 - deadzoneHalfWidth;
   if (subjectY < top) targetY = subjectY - canvas.height / 2 + deadzoneHalfHeight;
   if (subjectY > bottom) targetY = subjectY - canvas.height / 2 - deadzoneHalfHeight;
-
-  targetX = clamp(targetX, 0, Math.max(0, map.world.width - canvas.width));
   targetY = clamp(targetY, 0, Math.max(0, map.world.height - canvas.height));
 
   if (snap) {
     camera.x = targetX;
     camera.y = targetY;
   } else {
-    camera.x += (targetX - camera.x) * 0.14;
+    camera.x += (targetX - camera.x) * 0.18;
     camera.y += (targetY - camera.y) * 0.14;
   }
 }
@@ -609,19 +662,24 @@ function drawParallaxLayer(speed, color, baseY, height) {
 function drawPlatform(platform) {
   const x = screenX(platform.x);
   const y = screenY(platform.y);
-  const tiles = Math.ceil(platform.width / tileSize);
+  const spriteSize = 36;
+  const tiles = Math.ceil(platform.width / spriteSize);
 
   for (let i = 0; i < tiles; i += 1) {
-    const tx = x + i * tileSize;
-    const width = Math.min(tileSize, platform.width - i * tileSize);
-    ctx.fillStyle = "#276749";
-    ctx.fillRect(tx, y + 8, width, platform.height - 8);
-    ctx.fillStyle = "#4ade80";
-    ctx.fillRect(tx, y, width, 8);
-    ctx.fillStyle = "#14532d";
-    ctx.fillRect(tx, y + platform.height - 5, width, 5);
-    ctx.fillStyle = "rgba(255,255,255,0.25)";
-    ctx.fillRect(tx + 4, y + 3, Math.max(0, width - 12), 2);
+    const tx = x + i * spriteSize;
+    const width = Math.min(spriteSize, platform.width - i * spriteSize);
+    let spriteName = "platformMid";
+    if (i === 0) spriteName = "platformLeft";
+    if (i === tiles - 1) spriteName = "platformRight";
+
+    if (!drawSprite(spriteName, tx, y, width, Math.max(24, platform.height))) {
+      ctx.fillStyle = "#276749";
+      ctx.fillRect(tx, y + 8, width, platform.height - 8);
+      ctx.fillStyle = "#4ade80";
+      ctx.fillRect(tx, y, width, 8);
+      ctx.fillStyle = "#14532d";
+      ctx.fillRect(tx, y + platform.height - 5, width, 5);
+    }
   }
 }
 
@@ -630,6 +688,8 @@ function drawGem(gem) {
   const pulse = Math.sin(frameCount * 0.1 + gem.x) * 2;
   const x = screenX(gem.x);
   const y = screenY(gem.y + pulse);
+  const spriteName = Math.floor(frameCount / 16) % 2 === 0 ? "gem1" : "gem2";
+  if (drawSprite(spriteName, x - 4, y - 4, 28, 28)) return;
   const pattern = ["..G..", ".GLG.", "GLLLG", ".GLG.", "..G.."];
   drawPixelGrid(pattern, { G: "#0ea5e9", L: "#a5f3fc" }, x, y, 4);
 }
@@ -638,6 +698,7 @@ function drawHeart(heart) {
   if (heart.collected) return;
   const x = screenX(heart.x);
   const y = screenY(heart.y + Math.sin(frameCount * 0.08 + heart.x) * 2);
+  if (drawSprite("heart", x - 4, y - 4, 28, 28)) return;
   const pattern = [".R.R.", "RRRRR", "RRRRR", ".RRR.", "..R.."];
   drawPixelGrid(pattern, { R: "#ef4444" }, x, y, 4);
 }
@@ -645,13 +706,12 @@ function drawHeart(heart) {
 function drawSpike(spike) {
   const x = screenX(spike.x);
   const y = screenY(spike.y);
-  const count = Math.max(2, Math.floor(spike.width / 18));
+  const count = Math.max(2, Math.floor(spike.width / 24));
   const width = spike.width / count;
 
   for (let i = 0; i < count; i += 1) {
     const left = x + i * width;
-    ctx.fillStyle = "#7f1d1d";
-    ctx.fillRect(left, y + spike.height - 5, width, 5);
+    if (drawSprite("spike", left, y - 2, width, spike.height + 4)) continue;
     ctx.fillStyle = "#ef4444";
     ctx.beginPath();
     ctx.moveTo(left, y + spike.height);
@@ -659,20 +719,17 @@ function drawSpike(spike) {
     ctx.lineTo(left + width, y + spike.height);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "#fecaca";
-    ctx.fillRect(left + width / 2 - 1, y + 5, 2, 8);
   }
 }
 
 function drawMovingHazard(hazard) {
   const x = screenX(hazard.currentX);
   const y = screenY(hazard.currentY);
+  if (drawSprite("movingHazard", x, y, hazard.width, hazard.height)) return;
   ctx.fillStyle = "#7f1d1d";
   ctx.fillRect(x, y, hazard.width, hazard.height);
   ctx.fillStyle = "#dc2626";
   ctx.fillRect(x + 4, y + 4, hazard.width - 8, hazard.height - 8);
-  ctx.fillStyle = "#fecaca";
-  ctx.fillRect(x + 12, y + 12, hazard.width - 24, hazard.height - 24);
 }
 
 function drawRotatingHazard(hazard) {
@@ -688,6 +745,7 @@ function drawRotatingHazard(hazard) {
   ctx.stroke();
   ctx.fillStyle = "#991b1b";
   ctx.fillRect(centerX - 5, centerY - 5, 10, 10);
+  if (drawSprite("saw", sawX - hazard.radius, sawY - hazard.radius, hazard.radius * 2, hazard.radius * 2, false, hazard.angle)) return;
   const pattern = ["..S..", ".SSS.", "SSWSS", ".SSS.", "..S.."];
   drawPixelGrid(pattern, { S: "#ef4444", W: "#fee2e2" }, sawX - 10, sawY - 10, 4);
 }
@@ -696,35 +754,51 @@ function drawFinish() {
   const allGems = activeMap.gems.every((gem) => gem.collected);
   const x = screenX(activeMap.finish.x);
   const y = screenY(activeMap.finish.y);
+  if (drawSprite("finish", x, y, activeMap.finish.width, activeMap.finish.height)) {
+    if (!allGems) {
+      ctx.fillStyle = "rgba(15, 23, 42, 0.45)";
+      ctx.fillRect(x, y, activeMap.finish.width, activeMap.finish.height);
+    }
+    return;
+  }
   ctx.fillStyle = allGems ? "#facc15" : "#64748b";
   ctx.fillRect(x, y, activeMap.finish.width, activeMap.finish.height);
   ctx.fillStyle = allGems ? "#fef3c7" : "#cbd5e1";
   ctx.fillRect(x + 12, y + 12, activeMap.finish.width - 24, activeMap.finish.height - 24);
-  ctx.fillStyle = "#123047";
-  ctx.fillRect(x + activeMap.finish.width / 2 - 5, y + 18, 10, activeMap.finish.height - 24);
 }
 
 function drawPlayer() {
-  const scale = 4;
-  const spriteKey = player.animation === "run" ? (Math.floor(frameCount / 10) % 2 === 0 ? "run1" : "run2") : player.animation;
-  const sprite = playerSprites[spriteKey] || playerSprites.idle;
   const x = screenX(player.x) - 3;
-  const y = screenY(player.y) + 2;
+  const y = screenY(player.y) - 8;
 
   if (dashTrailCounter > 0) {
-    ctx.fillStyle = "rgba(34, 211, 238, 0.25)";
-    ctx.fillRect(screenX(player.x) - player.facing * 34, screenY(player.y) + 8, player.width, player.height - 12);
+    ctx.globalAlpha = 0.45;
+    drawSprite("playerDash", x - player.facing * 34, y + 8, 48, 48, player.facing < 0);
+    ctx.globalAlpha = 1;
   }
 
   if (invincibleCounter > 0 && Math.floor(frameCount / 5) % 2 === 0) return;
 
-  drawPixelGrid(sprite, playerPalette, x, y, scale, player.facing < 0);
+  let spriteName = "playerIdle1";
+  if (player.animation === "idle") spriteName = Math.floor(frameCount / 24) % 2 === 0 ? "playerIdle1" : "playerIdle2";
+  if (player.animation === "run") spriteName = Math.floor(frameCount / 8) % 2 === 0 ? "playerRun1" : "playerRun2";
+  if (player.animation === "jump") spriteName = "playerJump";
+  if (player.animation === "fall") spriteName = "playerFall";
+  if (player.animation === "dash") spriteName = "playerDash";
+
+  if (drawSprite(spriteName, x, y, 48, 48, player.facing < 0)) return;
+
+  const scale = 4;
+  const spriteKey = player.animation === "run" ? (Math.floor(frameCount / 10) % 2 === 0 ? "run1" : "run2") : player.animation;
+  const sprite = playerSprites[spriteKey] || playerSprites.idle;
+  drawPixelGrid(sprite, playerPalette, x, y + 10, scale, player.facing < 0);
 }
 
 function drawHeartsHud() {
   for (let i = 0; i < maxHealth; i += 1) {
     const x = 18 + i * 26;
     const y = 18;
+    if (i < health && drawSprite("hudHeart", x, y, 22, 22)) continue;
     const pattern = [".R.R.", "RRRRR", "RRRRR", ".RRR.", "..R.."];
     drawPixelGrid(pattern, { R: i < health ? "#ef4444" : "#94a3b8" }, x, y, 4);
   }
@@ -1051,6 +1125,7 @@ window.addEventListener("keyup", function (event) {
 
 editorMap = createBlankEditorMap();
 loadEditorMap();
+loadSprites();
 showPanel("menu");
 updateScore();
 gameLoop();
