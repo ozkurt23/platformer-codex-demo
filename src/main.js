@@ -1,24 +1,34 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
-const scoreElement = document.getElementById("score");
-const restartButton = document.getElementById("restartButton");
+ctx.imageSmoothingEnabled = false;
 
-const gravity = 0.18;
+const menuPanel = document.getElementById("menuPanel");
+const controlsPanel = document.getElementById("controlsPanel");
+const editorPanel = document.getElementById("editorPanel");
+const hud = document.getElementById("hud");
+const scoreElement = document.getElementById("score");
+const statusText = document.getElementById("statusText");
+const restartButton = document.getElementById("restartButton");
+const startDefaultButton = document.getElementById("startDefaultButton");
+const editorButton = document.getElementById("editorButton");
+const controlsButton = document.getElementById("controlsButton");
+const controlsBackButton = document.getElementById("controlsBackButton");
+const editorBackButton = document.getElementById("editorBackButton");
+const playCustomButton = document.getElementById("playCustomButton");
+const clearMapButton = document.getElementById("clearMapButton");
+const saveMapButton = document.getElementById("saveMapButton");
+const loadMapButton = document.getElementById("loadMapButton");
+const exportMapButton = document.getElementById("exportMapButton");
+const importMapButton = document.getElementById("importMapButton");
+const mapJson = document.getElementById("mapJson");
+const editorStatus = document.getElementById("editorStatus");
+const toolButtons = Array.from(document.querySelectorAll("[data-tool]"));
+
 const keys = {};
 let frameCount = 0;
+let mode = "menu";
 
-const world = {
-  width: 1500,
-  height: 1900
-};
-
-// Camera stays canvas-sized while the world is much larger.
-const camera = {
-  x: 0,
-  y: 0
-};
-
-// These frame-based values target a slow, readable platformer feel at about 60 FPS.
+const gravity = 0.18;
 const maxMoveSpeed = 2.16;
 const groundAcceleration = 0.055;
 const airAcceleration = 0.035;
@@ -32,7 +42,19 @@ const maxAirJumps = 1;
 const dashSpeed = 9.5;
 const dashFrames = 16;
 const dashTrailFrames = 18;
+const maxHealth = 3;
+const invincibleFrames = 90;
+const tileSize = 40;
 
+const camera = { x: 0, y: 0 };
+const editorCamera = { x: 0, y: 0 };
+const player = {};
+
+let activeMap = null;
+let activeMapName = "Default Map";
+let editorMap = null;
+let editorTool = "platform";
+let health = maxHealth;
 let coyoteCounter = 0;
 let jumpBufferCounter = 0;
 let variableJumpCounter = 0;
@@ -40,101 +62,111 @@ let airJumpsRemaining = maxAirJumps;
 let dashCounter = 0;
 let dashTrailCounter = 0;
 let airDashAvailable = true;
+let invincibleCounter = 0;
 let deathFlashCounter = 0;
+let hasWon = false;
+let gemsCollected = 0;
 
-const startPlayer = {
-  x: 70,
-  y: 1760,
-  width: 34,
-  height: 48,
-  velocityX: 0,
-  velocityY: 0,
-  jumpStrength: 7.8,
-  grounded: false,
-  facing: 1
+const defaultMap = {
+  name: "Default Summit",
+  world: { width: 1560, height: 1960 },
+  start: { x: 70, y: 1810 },
+  finish: { x: 830, y: 110, width: 96, height: 90 },
+  platforms: [
+    { x: 0, y: 1890, width: 390, height: 40 },
+    { x: 280, y: 1790, width: 190, height: 24 },
+    { x: 560, y: 1700, width: 190, height: 24 },
+    { x: 875, y: 1610, width: 200, height: 24 },
+    { x: 1180, y: 1510, width: 230, height: 24 },
+    { x: 955, y: 1408, width: 180, height: 24 },
+    { x: 650, y: 1312, width: 190, height: 24 },
+    { x: 355, y: 1218, width: 180, height: 24 },
+    { x: 105, y: 1115, width: 205, height: 24 },
+    { x: 390, y: 1020, width: 185, height: 24 },
+    { x: 700, y: 918, width: 210, height: 24 },
+    { x: 1020, y: 815, width: 185, height: 24 },
+    { x: 1260, y: 720, width: 210, height: 24 },
+    { x: 1020, y: 620, width: 185, height: 24 },
+    { x: 700, y: 520, width: 210, height: 24 },
+    { x: 415, y: 425, width: 185, height: 24 },
+    { x: 160, y: 330, width: 200, height: 24 },
+    { x: 490, y: 235, width: 220, height: 24 },
+    { x: 800, y: 145, width: 280, height: 24 }
+  ],
+  spikes: [
+    { x: 500, y: 1768, width: 90, height: 22 },
+    { x: 790, y: 1678, width: 70, height: 22 },
+    { x: 1110, y: 1488, width: 70, height: 22 },
+    { x: 585, y: 998, width: 76, height: 22 },
+    { x: 1205, y: 698, width: 60, height: 22 },
+    { x: 710, y: 213, width: 70, height: 22 }
+  ],
+  gems: [
+    { x: 342, y: 1752 }, { x: 625, y: 1662 }, { x: 952, y: 1572 },
+    { x: 1260, y: 1472 }, { x: 1014, y: 1370 }, { x: 720, y: 1274 },
+    { x: 420, y: 1180 }, { x: 185, y: 1077 }, { x: 470, y: 982 },
+    { x: 790, y: 880 }, { x: 1090, y: 777 }, { x: 1340, y: 682 },
+    { x: 1095, y: 582 }, { x: 780, y: 482 }, { x: 480, y: 387 },
+    { x: 245, y: 292 }, { x: 590, y: 197 }, { x: 930, y: 105 }
+  ],
+  hearts: [
+    { x: 1225, y: 1468 },
+    { x: 435, y: 978 },
+    { x: 745, y: 478 }
+  ],
+  movingHazards: [
+    { x: 760, y: 1546, width: 42, height: 42, axis: "x", distance: 135, speed: 0.035 },
+    { x: 292, y: 1040, width: 38, height: 38, axis: "y", distance: 82, speed: 0.04 },
+    { x: 900, y: 560, width: 42, height: 42, axis: "x", distance: 155, speed: 0.032 }
+  ],
+  rotatingHazards: [
+    { x: 800, y: 1210, length: 74, radius: 15, speed: 0.035 },
+    { x: 1215, y: 900, length: 82, radius: 16, speed: -0.03 },
+    { x: 610, y: 342, length: 70, radius: 15, speed: 0.04 }
+  ]
 };
 
-const player = { ...startPlayer };
+function createBlankEditorMap() {
+  return {
+    name: "Custom Map",
+    world: { width: 1560, height: 1960 },
+    start: { x: 80, y: 1810 },
+    finish: { x: 840, y: 130, width: 80, height: 80 },
+    platforms: [{ x: 0, y: 1890, width: 360, height: 40 }],
+    spikes: [],
+    gems: [],
+    hearts: [],
+    movingHazards: [],
+    rotatingHazards: []
+  };
+}
 
-const platforms = [
-  { x: 0, y: 1840, width: 360, height: 40 },
-  { x: 250, y: 1745, width: 185, height: 22 },
-  { x: 520, y: 1660, width: 180, height: 22 },
-  { x: 820, y: 1580, width: 185, height: 22 },
-  { x: 1110, y: 1490, width: 210, height: 22 },
-  { x: 890, y: 1395, width: 165, height: 22 },
-  { x: 610, y: 1305, width: 180, height: 22 },
-  { x: 330, y: 1215, width: 170, height: 22 },
-  { x: 90, y: 1120, width: 190, height: 22 },
-  { x: 360, y: 1030, width: 175, height: 22 },
-  { x: 650, y: 930, width: 190, height: 22 },
-  { x: 960, y: 830, width: 170, height: 22 },
-  { x: 1210, y: 735, width: 190, height: 22 },
-  { x: 970, y: 640, width: 170, height: 22 },
-  { x: 670, y: 545, width: 190, height: 22 },
-  { x: 390, y: 455, width: 175, height: 22 },
-  { x: 150, y: 360, width: 185, height: 22 },
-  { x: 460, y: 260, width: 210, height: 22 },
-  { x: 780, y: 175, width: 260, height: 24 }
-];
+function cloneMap(map) {
+  return JSON.parse(JSON.stringify(map));
+}
 
-const coins = [
-  { x: 310, y: 1708, size: 18, collected: false },
-  { x: 585, y: 1622, size: 18, collected: false },
-  { x: 890, y: 1542, size: 18, collected: false },
-  { x: 1180, y: 1452, size: 18, collected: false },
-  { x: 940, y: 1357, size: 18, collected: false },
-  { x: 670, y: 1267, size: 18, collected: false },
-  { x: 385, y: 1177, size: 18, collected: false },
-  { x: 150, y: 1082, size: 18, collected: false },
-  { x: 420, y: 992, size: 18, collected: false },
-  { x: 720, y: 892, size: 18, collected: false },
-  { x: 1025, y: 792, size: 18, collected: false },
-  { x: 1280, y: 697, size: 18, collected: false },
-  { x: 1030, y: 602, size: 18, collected: false },
-  { x: 735, y: 507, size: 18, collected: false },
-  { x: 455, y: 417, size: 18, collected: false },
-  { x: 225, y: 322, size: 18, collected: false },
-  { x: 555, y: 222, size: 18, collected: false },
-  { x: 900, y: 137, size: 18, collected: false }
-];
+function prepareMap(map) {
+  for (const gem of map.gems) gem.collected = false;
+  for (const heart of map.hearts) heart.collected = false;
+  updateHazards(map);
+  return map;
+}
 
-const staticSpikes = [
-  { x: 455, y: 1723, width: 80, height: 22 },
-  { x: 720, y: 1638, width: 70, height: 22 },
-  { x: 1050, y: 1468, width: 70, height: 22 },
-  { x: 510, y: 1008, width: 70, height: 22 },
-  { x: 1140, y: 713, width: 60, height: 22 },
-  { x: 590, y: 238, width: 65, height: 22 }
-];
+function resetPlayer() {
+  Object.assign(player, {
+    x: activeMap.start.x,
+    y: activeMap.start.y,
+    width: 34,
+    height: 48,
+    velocityX: 0,
+    velocityY: 0,
+    jumpStrength: 7.8,
+    grounded: false,
+    facing: 1,
+    animation: "idle"
+  });
 
-const movingHazards = [
-  { x: 710, y: 1518, width: 42, height: 42, axis: "x", distance: 130, speed: 0.035 },
-  { x: 260, y: 1045, width: 38, height: 38, axis: "y", distance: 80, speed: 0.04 },
-  { x: 850, y: 585, width: 42, height: 42, axis: "x", distance: 150, speed: 0.032 }
-];
-
-const rotatingHazards = [
-  { x: 760, y: 1210, length: 72, radius: 15, speed: 0.035 },
-  { x: 1180, y: 900, length: 78, radius: 16, speed: -0.03 },
-  { x: 560, y: 345, length: 68, radius: 15, speed: 0.04 }
-];
-
-const clouds = [
-  { x: 120, y: 1600, size: 30 },
-  { x: 620, y: 1400, size: 24 },
-  { x: 1050, y: 1170, size: 32 },
-  { x: 260, y: 850, size: 26 },
-  { x: 980, y: 520, size: 30 },
-  { x: 410, y: 210, size: 22 }
-];
-
-let coinsCollected = 0;
-let hasWon = false;
-
-function resetGame(showDeathFlash = false) {
-  Object.assign(player, startPlayer);
-
+  health = maxHealth;
   coyoteCounter = 0;
   jumpBufferCounter = 0;
   variableJumpCounter = 0;
@@ -142,30 +174,50 @@ function resetGame(showDeathFlash = false) {
   dashCounter = 0;
   dashTrailCounter = 0;
   airDashAvailable = true;
-  coinsCollected = 0;
+  invincibleCounter = 0;
+  deathFlashCounter = 0;
   hasWon = false;
+}
+
+function startGame(map, name) {
+  activeMap = prepareMap(cloneMap(map));
+  activeMapName = name;
+  mode = "playing";
+  resetPlayer();
+  updateCamera(true);
+  updateScore();
+  showPanel("game");
+}
+
+function restartCurrentMap(showDeathFlash = false) {
+  if (!activeMap) return;
+
+  for (const gem of activeMap.gems) gem.collected = false;
+  for (const heart of activeMap.hearts) heart.collected = false;
+  resetPlayer();
   deathFlashCounter = showDeathFlash ? 30 : 0;
-
-  for (const coin of coins) {
-    coin.collected = false;
-  }
-
   updateCamera(true);
   updateScore();
 }
 
 function updateScore() {
-  scoreElement.textContent = `Gems: ${coinsCollected} / ${coins.length}`;
+  if (!activeMap) {
+    scoreElement.textContent = "Gems: 0 / 0";
+    statusText.textContent = "Health: 3";
+    return;
+  }
+
+  gemsCollected = activeMap.gems.filter((gem) => gem.collected).length;
+  const finishText = gemsCollected === activeMap.gems.length ? "Finish open" : "Collect all gems";
+  scoreElement.textContent = `Gems: ${gemsCollected} / ${activeMap.gems.length} - ${finishText}`;
+  statusText.textContent = `Health: ${"♥".repeat(health)}${"♡".repeat(maxHealth - health)} - ${activeMapName}`;
 }
 
-// AABB means axis-aligned bounding box. It checks whether two rectangles overlap.
 function rectanglesOverlap(first, second) {
-  return (
-    first.x < second.x + second.width &&
+  return first.x < second.x + second.width &&
     first.x + first.width > second.x &&
     first.y < second.y + second.height &&
-    first.y + first.height > second.y
-  );
+    first.y + first.height > second.y;
 }
 
 function circleOverlapsRect(circle, rect) {
@@ -173,23 +225,28 @@ function circleOverlapsRect(circle, rect) {
   const closestY = clamp(circle.y, rect.y, rect.y + rect.height);
   const distanceX = circle.x - closestX;
   const distanceY = circle.y - closestY;
-
   return distanceX * distanceX + distanceY * distanceY < circle.radius * circle.radius;
 }
 
-function coinBox(coin) {
-  return {
-    x: coin.x,
-    y: coin.y,
-    width: coin.size,
-    height: coin.size
-  };
+function clamp(value, minimum, maximum) {
+  return Math.max(minimum, Math.min(value, maximum));
+}
+
+function boxFromPoint(item, size) {
+  return { x: item.x, y: item.y, width: size, height: size };
+}
+
+function isJumpKey(code) {
+  return code === "Space" || code === "KeyW" || code === "ArrowUp";
+}
+
+function isDashKey(code) {
+  return code === "ShiftLeft" || code === "ShiftRight" || code === "KeyJ";
 }
 
 function handleInput() {
   const movingLeft = keys.ArrowLeft || keys.KeyA;
   const movingRight = keys.ArrowRight || keys.KeyD;
-
   const currentAcceleration = player.grounded ? groundAcceleration : airAcceleration;
 
   if (movingLeft && !movingRight) {
@@ -205,11 +262,16 @@ function handleInput() {
   player.velocityX = clamp(player.velocityX, -maxMoveSpeed, maxMoveSpeed);
 }
 
-function startDash() {
-  // Air-only dash: it is unavailable while grounded and refreshes only after landing.
-  if (player.grounded || !airDashAvailable) {
-    return;
+function applyFriction() {
+  if (player.velocityX > 0) {
+    player.velocityX = Math.max(player.velocityX - friction, 0);
+  } else if (player.velocityX < 0) {
+    player.velocityX = Math.min(player.velocityX + friction, 0);
   }
+}
+
+function startDash() {
+  if (mode !== "playing" || player.grounded || !airDashAvailable) return;
 
   const movingLeft = keys.ArrowLeft || keys.KeyA;
   const movingRight = keys.ArrowRight || keys.KeyD;
@@ -217,27 +279,19 @@ function startDash() {
   let dashX = player.facing;
   let dashY = 0;
 
-  if (movingLeft && !movingRight) {
-    dashX = -1;
-  } else if (movingRight && !movingLeft) {
-    dashX = 1;
-  } else if (movingUp) {
-    dashX = 0;
-  }
+  if (movingLeft && !movingRight) dashX = -1;
+  else if (movingRight && !movingLeft) dashX = 1;
+  else if (movingUp) dashX = 0;
 
-  if (movingUp) {
-    dashY = -1;
-  }
+  if (movingUp) dashY = -1;
 
   const length = Math.hypot(dashX, dashY) || 1;
   dashX /= length;
   dashY /= length;
 
-  if (dashX !== 0) {
-    player.facing = dashX < 0 ? -1 : 1;
-  }
+  if (dashX !== 0) player.facing = dashX < 0 ? -1 : 1;
 
-  // Dash state is separate from double jump state. It does not change airJumpsRemaining.
+  // Air-only dash state is separate from double jump state.
   player.velocityX = dashX * dashSpeed;
   player.velocityY = dashY * dashSpeed;
   dashCounter = dashFrames;
@@ -245,35 +299,19 @@ function startDash() {
   airDashAvailable = false;
 }
 
-function updateDashTimer() {
-  if (dashCounter > 0) {
-    dashCounter -= 1;
-  }
-
-  if (dashTrailCounter > 0) {
-    dashTrailCounter -= 1;
-  }
-}
-
 function isDashing() {
   return dashCounter > 0;
 }
 
 function tryBufferedJump() {
-  if (jumpBufferCounter <= 0 || isDashing()) {
-    return;
-  }
+  if (jumpBufferCounter <= 0 || isDashing()) return;
 
-  // Ground and coyote jumps are checked first, so a buffered press on landing
-  // becomes a normal jump as soon as collision marks the player grounded.
   if (coyoteCounter > 0) {
     startJump();
     coyoteCounter = 0;
     return;
   }
 
-  // Double jump state: one air jump is available after leaving the ground.
-  // It resets only when landing, and key repeat is ignored in the keydown handler.
   if (airJumpsRemaining > 0) {
     airJumpsRemaining -= 1;
     startJump();
@@ -287,48 +325,23 @@ function startJump() {
   variableJumpCounter = variableJumpFrames;
 }
 
-function updateJumpTimers() {
-  if (jumpBufferCounter > 0) {
-    jumpBufferCounter -= 1;
-  }
-
-  if (variableJumpCounter > 0) {
-    variableJumpCounter -= 1;
-  }
-}
-
-function applyFriction() {
-  if (player.velocityX > 0) {
-    player.velocityX = Math.max(player.velocityX - friction, 0);
-  } else if (player.velocityX < 0) {
-    player.velocityX = Math.min(player.velocityX + friction, 0);
-  }
-}
-
-function clamp(value, minimum, maximum) {
-  return Math.max(minimum, Math.min(value, maximum));
-}
-
-function isJumpKey(code) {
-  return code === "Space" || code === "KeyW" || code === "ArrowUp";
-}
-
-function isDashKey(code) {
-  return code === "ShiftLeft" || code === "ShiftRight" || code === "KeyJ";
+function updateTimers() {
+  if (jumpBufferCounter > 0) jumpBufferCounter -= 1;
+  if (variableJumpCounter > 0) variableJumpCounter -= 1;
+  if (dashCounter > 0) dashCounter -= 1;
+  if (dashTrailCounter > 0) dashTrailCounter -= 1;
+  if (invincibleCounter > 0) invincibleCounter -= 1;
+  if (deathFlashCounter > 0) deathFlashCounter -= 1;
 }
 
 function movePlayer() {
   const wasGrounded = player.grounded;
 
   player.x += player.velocityX;
-
-  for (const platform of platforms) {
+  for (const platform of activeMap.platforms) {
     if (rectanglesOverlap(player, platform)) {
-      if (player.velocityX > 0) {
-        player.x = platform.x - player.width;
-      } else if (player.velocityX < 0) {
-        player.x = platform.x + platform.width;
-      }
+      if (player.velocityX > 0) player.x = platform.x - player.width;
+      else if (player.velocityX < 0) player.x = platform.x + platform.width;
     }
   }
 
@@ -340,7 +353,7 @@ function movePlayer() {
   player.y += player.velocityY;
   player.grounded = false;
 
-  for (const platform of platforms) {
+  for (const platform of activeMap.platforms) {
     if (rectanglesOverlap(player, platform)) {
       if (player.velocityY > 0) {
         player.y = platform.y - player.height;
@@ -355,54 +368,27 @@ function movePlayer() {
     }
   }
 
-  if (player.grounded && !wasGrounded) {
-    airDashAvailable = true;
-  }
+  if (player.grounded && !wasGrounded) airDashAvailable = true;
 
-  // Coyote time lets the player still jump for a few frames after leaving ground.
-  if (player.grounded) {
-    coyoteCounter = coyoteFrames;
-  } else if (coyoteCounter > 0) {
-    coyoteCounter -= 1;
-  }
+  if (player.grounded) coyoteCounter = coyoteFrames;
+  else if (coyoteCounter > 0) coyoteCounter -= 1;
 
-  if (player.x < 0) {
-    player.x = 0;
-  }
+  player.x = clamp(player.x, 0, activeMap.world.width - player.width);
 
-  if (player.x + player.width > world.width) {
-    player.x = world.width - player.width;
-  }
-
-  if (player.y > world.height + 120) {
-    killPlayer();
+  if (player.y > activeMap.world.height + 160) {
+    health = 0;
+    restartCurrentMap(true);
   }
 }
 
-function collectCoins() {
-  for (const coin of coins) {
-    if (!coin.collected && rectanglesOverlap(player, coinBox(coin))) {
-      coin.collected = true;
-      coinsCollected += 1;
-      updateScore();
-    }
-  }
-
-  if (coinsCollected === coins.length) {
-    hasWon = true;
-  }
-}
-
-function updateHazards() {
-  // Moving hazards use simple sine-wave motion, so they are predictable and readable.
-  for (const hazard of movingHazards) {
+function updateHazards(map) {
+  for (const hazard of map.movingHazards) {
     const offset = Math.sin(frameCount * hazard.speed) * hazard.distance;
     hazard.currentX = hazard.x + (hazard.axis === "x" ? offset : 0);
     hazard.currentY = hazard.y + (hazard.axis === "y" ? offset : 0);
   }
 
-  // Rotating hazards use a circle at the end of a rotating arm for simple collision.
-  for (const hazard of rotatingHazards) {
+  for (const hazard of map.rotatingHazards) {
     hazard.angle = frameCount * hazard.speed;
     hazard.sawX = hazard.x + Math.cos(hazard.angle) * hazard.length;
     hazard.sawY = hazard.y + Math.sin(hazard.angle) * hazard.length;
@@ -410,59 +396,115 @@ function updateHazards() {
 }
 
 function checkHazards() {
-  for (const spike of staticSpikes) {
+  if (invincibleCounter > 0) return;
+
+  for (const spike of activeMap.spikes) {
     if (rectanglesOverlap(player, spike)) {
-      killPlayer();
+      damagePlayer();
       return;
     }
   }
 
-  for (const hazard of movingHazards) {
-    const box = {
-      x: hazard.currentX,
-      y: hazard.currentY,
-      width: hazard.width,
-      height: hazard.height
-    };
-
+  for (const hazard of activeMap.movingHazards) {
+    const box = { x: hazard.currentX, y: hazard.currentY, width: hazard.width, height: hazard.height };
     if (rectanglesOverlap(player, box)) {
-      killPlayer();
+      damagePlayer();
       return;
     }
   }
 
-  for (const hazard of rotatingHazards) {
+  for (const hazard of activeMap.rotatingHazards) {
     if (circleOverlapsRect({ x: hazard.sawX, y: hazard.sawY, radius: hazard.radius }, player)) {
-      killPlayer();
+      damagePlayer();
       return;
     }
   }
 }
 
-function killPlayer() {
-  // Death currently restarts from the beginning because there are no checkpoints yet.
-  resetGame(true);
+function damagePlayer() {
+  health -= 1;
+  updateScore();
+
+  if (health <= 0) {
+    restartCurrentMap(true);
+    return;
+  }
+
+  invincibleCounter = invincibleFrames;
+  deathFlashCounter = 18;
+  player.velocityY = -4;
+  player.velocityX = -player.facing * 2;
+}
+
+function collectItems() {
+  for (const gem of activeMap.gems) {
+    if (!gem.collected && rectanglesOverlap(player, boxFromPoint(gem, 18))) {
+      gem.collected = true;
+      updateScore();
+    }
+  }
+
+  for (const heart of activeMap.hearts) {
+    if (!heart.collected && rectanglesOverlap(player, boxFromPoint(heart, 20))) {
+      heart.collected = true;
+      health = Math.min(maxHealth, health + 1);
+      updateScore();
+    }
+  }
+
+  const allGems = activeMap.gems.every((gem) => gem.collected);
+  if (allGems && rectanglesOverlap(player, activeMap.finish)) {
+    hasWon = true;
+  }
+}
+
+function updatePlayerAnimation() {
+  if (isDashing()) player.animation = "dash";
+  else if (player.velocityY < -0.4) player.animation = "jump";
+  else if (player.velocityY > 0.6 && !player.grounded) player.animation = "fall";
+  else if (Math.abs(player.velocityX) > 0.25) player.animation = "run";
+  else player.animation = "idle";
 }
 
 function updateCamera(snap = false) {
-  const targetX = clamp(player.x + player.width / 2 - canvas.width / 2, 0, world.width - canvas.width);
-  const targetY = clamp(player.y + player.height / 2 - canvas.height / 2, 0, world.height - canvas.height);
+  const map = mode === "editor" ? editorMap : activeMap;
+  if (!map) return;
+
+  const subjectX = mode === "editor" ? editorCamera.x + canvas.width / 2 : player.x + player.width / 2;
+  const subjectY = mode === "editor" ? editorCamera.y + canvas.height / 2 : player.y + player.height / 2;
+
+  // Deadzone camera: the center safe area is 75% of the center-to-edge distance.
+  // Small jumps inside this area do not move the camera; leaving it nudges camera just enough.
+  const deadzoneHalfWidth = canvas.width * 0.5 * 0.75;
+  const deadzoneHalfHeight = canvas.height * 0.5 * 0.75;
+  let targetX = camera.x;
+  let targetY = camera.y;
+  const left = camera.x + canvas.width / 2 - deadzoneHalfWidth;
+  const right = camera.x + canvas.width / 2 + deadzoneHalfWidth;
+  const top = camera.y + canvas.height / 2 - deadzoneHalfHeight;
+  const bottom = camera.y + canvas.height / 2 + deadzoneHalfHeight;
+
+  if (subjectX < left) targetX = subjectX - canvas.width / 2 + deadzoneHalfWidth;
+  if (subjectX > right) targetX = subjectX - canvas.width / 2 - deadzoneHalfWidth;
+  if (subjectY < top) targetY = subjectY - canvas.height / 2 + deadzoneHalfHeight;
+  if (subjectY > bottom) targetY = subjectY - canvas.height / 2 - deadzoneHalfHeight;
+
+  targetX = clamp(targetX, 0, Math.max(0, map.world.width - canvas.width));
+  targetY = clamp(targetY, 0, Math.max(0, map.world.height - canvas.height));
 
   if (snap) {
     camera.x = targetX;
     camera.y = targetY;
   } else {
-    camera.x += (targetX - camera.x) * 0.12;
-    camera.y += (targetY - camera.y) * 0.12;
+    camera.x += (targetX - camera.x) * 0.14;
+    camera.y += (targetY - camera.y) * 0.14;
   }
 }
 
-function update() {
-  if (hasWon) {
-    return;
-  }
+function updateGame() {
+  if (hasWon) return;
 
-  updateHazards();
+  updateHazards(activeMap);
 
   if (!isDashing()) {
     handleInput();
@@ -471,278 +513,443 @@ function update() {
 
   movePlayer();
   tryBufferedJump();
-  updateJumpTimers();
-  updateDashTimer();
-  collectCoins();
+  updateTimers();
+  collectItems();
   checkHazards();
+  updatePlayerAnimation();
   updateCamera();
+}
 
-  if (deathFlashCounter > 0) {
-    deathFlashCounter -= 1;
+function screenX(worldX) { return worldX - camera.x; }
+function screenY(worldY) { return worldY - camera.y; }
+
+function drawPixelGrid(pattern, palette, x, y, scale, flip = false) {
+  // Pixel sprites are tiny text grids drawn as scaled rectangles for original crisp art.
+  for (let row = 0; row < pattern.length; row += 1) {
+    for (let col = 0; col < pattern[row].length; col += 1) {
+      const key = pattern[row][col];
+      if (key === ".") continue;
+      ctx.fillStyle = palette[key];
+      const drawCol = flip ? pattern[row].length - 1 - col : col;
+      ctx.fillRect(x + drawCol * scale, y + row * scale, scale, scale);
+    }
   }
 }
 
-function screenX(worldX) {
-  return worldX - camera.x;
-}
+const playerPalette = {
+  O: "#f97316",
+  L: "#fb923c",
+  D: "#9a3412",
+  B: "#123047",
+  W: "#ffffff",
+  C: "#22d3ee"
+};
 
-function screenY(worldY) {
-  return worldY - camera.y;
-}
+const playerSprites = {
+  idle: [
+    "....OO....",
+    "...OLLO...",
+    "...OWWO...",
+    "....BB....",
+    "..LOOOOL..",
+    ".LOOCCOOL.",
+    ".LOOOOOOL.",
+    "..LOOOOL..",
+    "...ODDO...",
+    "...D..D...",
+    "..DD..DD.."
+  ],
+  run1: [
+    "....OO....", "...OLLO...", "...OWWO...", "....BB....", "..LOOOOL..",
+    ".LOOCCOOL.", ".LOOOOOOL.", "..LOOOOL..", "...ODDO...", "..D....D..", ".DD....DD."
+  ],
+  run2: [
+    "....OO....", "...OLLO...", "...OWWO...", "....BB....", "..LOOOOL..",
+    ".LOOCCOOL.", ".LOOOOOOL.", "..LOOOOL..", "...ODDO...", "...D..D...", "..DD..DD.."
+  ],
+  jump: [
+    "....OO....", "...OLLO...", "...OWWO...", "....BB....", ".LLOOOOLL.",
+    "..OOCCOO..", "..OOOOOO..", "...OOOO...", "...ODDO...", "..D....D..", ".DD....DD."
+  ],
+  fall: [
+    "....OO....", "...OLLO...", "...OWWO...", "....BB....", "..LOOOOL..",
+    ".LOOCCOOL.", ".LOOOOOOL.", "..LOOOOL..", "...ODDO...", "...D..D...", "..DD..DD.."
+  ],
+  dash: [
+    "....CC....", "...CLLC...", "...CWWC...", "....BB....", "..CCCCCC..",
+    ".CCCCCCCC.", ".CCCCCCCC.", "..CCCCCC..", "...CDDC...", "..C....C..", ".CC....CC."
+  ]
+};
 
 function drawBackground() {
-  const skyGradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  skyGradient.addColorStop(0, "#75d5ff");
-  skyGradient.addColorStop(0.58, "#c8f3ff");
-  skyGradient.addColorStop(1, "#f7e7aa");
-  ctx.fillStyle = skyGradient;
+  ctx.fillStyle = "#6ec6ff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  drawClouds();
-  drawHills();
+  drawParallaxLayer(0.18, "#b8f0ff", 1450, 90);
+  drawParallaxLayer(0.35, "#72c77f", 1740, 130);
+  drawParallaxLayer(0.52, "#3d9b62", 1860, 170);
 }
 
-function drawClouds() {
-  ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
-
-  for (const cloud of clouds) {
-    const x = screenX(cloud.x * 0.55);
-    const y = screenY(cloud.y * 0.55 + 520);
-
-    ctx.beginPath();
-    ctx.arc(x, y, cloud.size, 0, Math.PI * 2);
-    ctx.arc(x + cloud.size * 0.9, y + 4, cloud.size * 0.78, 0, Math.PI * 2);
-    ctx.arc(x - cloud.size * 0.9, y + 8, cloud.size * 0.66, 0, Math.PI * 2);
-    ctx.arc(x + cloud.size * 1.8, y + 12, cloud.size * 0.58, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawHills() {
-  const baseY = screenY(world.height - 230);
-
-  ctx.fillStyle = "#8ed081";
+function drawParallaxLayer(speed, color, baseY, height) {
+  const y = baseY - camera.y * speed;
+  ctx.fillStyle = color;
   ctx.beginPath();
-  ctx.moveTo(0, baseY);
-  ctx.quadraticCurveTo(170, baseY - 115, 360, baseY);
-  ctx.quadraticCurveTo(560, baseY - 120, 800, baseY);
-  ctx.lineTo(800, canvas.height);
-  ctx.lineTo(0, canvas.height);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = "#66b96a";
-  ctx.beginPath();
-  ctx.moveTo(0, baseY + 35);
-  ctx.quadraticCurveTo(240, baseY - 40, 510, baseY + 35);
-  ctx.quadraticCurveTo(650, baseY - 35, 800, baseY + 25);
+  ctx.moveTo(0, y);
+  ctx.lineTo(120, y - height * 0.5);
+  ctx.lineTo(260, y);
+  ctx.lineTo(440, y - height * 0.75);
+  ctx.lineTo(650, y);
+  ctx.lineTo(800, y - height * 0.45);
   ctx.lineTo(800, canvas.height);
   ctx.lineTo(0, canvas.height);
   ctx.closePath();
   ctx.fill();
 }
 
-function drawPlatforms() {
-  for (const platform of platforms) {
-    const x = screenX(platform.x);
-    const y = screenY(platform.y);
+function drawPlatform(platform) {
+  const x = screenX(platform.x);
+  const y = screenY(platform.y);
+  const tiles = Math.ceil(platform.width / tileSize);
 
-    ctx.fillStyle = "#2f7d4f";
-    ctx.fillRect(x, y, platform.width, platform.height);
-
-    ctx.fillStyle = "#45c46f";
-    ctx.fillRect(x, y, platform.width, 7);
-
-    ctx.fillStyle = "rgba(18, 48, 71, 0.22)";
-    ctx.fillRect(x, y + platform.height - 5, platform.width, 5);
-
-    ctx.strokeStyle = "#14532d";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, platform.width, platform.height);
+  for (let i = 0; i < tiles; i += 1) {
+    const tx = x + i * tileSize;
+    const width = Math.min(tileSize, platform.width - i * tileSize);
+    ctx.fillStyle = "#276749";
+    ctx.fillRect(tx, y + 8, width, platform.height - 8);
+    ctx.fillStyle = "#4ade80";
+    ctx.fillRect(tx, y, width, 8);
+    ctx.fillStyle = "#14532d";
+    ctx.fillRect(tx, y + platform.height - 5, width, 5);
+    ctx.fillStyle = "rgba(255,255,255,0.25)";
+    ctx.fillRect(tx + 4, y + 3, Math.max(0, width - 12), 2);
   }
 }
 
-function drawCoins() {
-  for (const coin of coins) {
-    if (coin.collected) {
-      continue;
-    }
-
-    const pulse = Math.sin(frameCount * 0.08 + coin.x * 0.02) * 0.18 + 0.82;
-    const centerX = screenX(coin.x + coin.size / 2);
-    const centerY = screenY(coin.y + coin.size / 2 + Math.sin(frameCount * 0.06 + coin.x) * 2);
-    const radius = coin.size * pulse / 2;
-
-    ctx.fillStyle = "#ffd84d";
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "#a16207";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.82)";
-    ctx.beginPath();
-    ctx.arc(centerX - radius * 0.3, centerY - radius * 0.35, radius * 0.22, 0, Math.PI * 2);
-    ctx.fill();
-  }
+function drawGem(gem) {
+  if (gem.collected) return;
+  const pulse = Math.sin(frameCount * 0.1 + gem.x) * 2;
+  const x = screenX(gem.x);
+  const y = screenY(gem.y + pulse);
+  const pattern = ["..G..", ".GLG.", "GLLLG", ".GLG.", "..G.."];
+  drawPixelGrid(pattern, { G: "#0ea5e9", L: "#a5f3fc" }, x, y, 4);
 }
 
-function drawHazards() {
-  drawStaticSpikes();
-  drawMovingHazards();
-  drawRotatingHazards();
+function drawHeart(heart) {
+  if (heart.collected) return;
+  const x = screenX(heart.x);
+  const y = screenY(heart.y + Math.sin(frameCount * 0.08 + heart.x) * 2);
+  const pattern = [".R.R.", "RRRRR", "RRRRR", ".RRR.", "..R.."];
+  drawPixelGrid(pattern, { R: "#ef4444" }, x, y, 4);
 }
 
-function drawStaticSpikes() {
-  for (const spike of staticSpikes) {
-    const x = screenX(spike.x);
-    const y = screenY(spike.y);
-    const spikeCount = Math.max(2, Math.floor(spike.width / 18));
-    const spikeWidth = spike.width / spikeCount;
+function drawSpike(spike) {
+  const x = screenX(spike.x);
+  const y = screenY(spike.y);
+  const count = Math.max(2, Math.floor(spike.width / 18));
+  const width = spike.width / count;
 
-    ctx.fillStyle = "#ef4444";
-    ctx.strokeStyle = "#7f1d1d";
-    ctx.lineWidth = 2;
-
-    for (let i = 0; i < spikeCount; i += 1) {
-      const left = x + i * spikeWidth;
-      ctx.beginPath();
-      ctx.moveTo(left, y + spike.height);
-      ctx.lineTo(left + spikeWidth / 2, y);
-      ctx.lineTo(left + spikeWidth, y + spike.height);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-}
-
-function drawMovingHazards() {
-  for (const hazard of movingHazards) {
-    const x = screenX(hazard.currentX);
-    const y = screenY(hazard.currentY);
-
-    ctx.fillStyle = "#be123c";
-    ctx.fillRect(x, y, hazard.width, hazard.height);
-
-    ctx.fillStyle = "#fecdd3";
-    ctx.fillRect(x + 8, y + 8, hazard.width - 16, hazard.height - 16);
-
-    ctx.strokeStyle = "#7f1d1d";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(x, y, hazard.width, hazard.height);
-  }
-}
-
-function drawRotatingHazards() {
-  for (const hazard of rotatingHazards) {
-    const centerX = screenX(hazard.x);
-    const centerY = screenY(hazard.y);
-    const sawX = screenX(hazard.sawX);
-    const sawY = screenY(hazard.sawY);
-
-    ctx.strokeStyle = "#7f1d1d";
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(centerX, centerY);
-    ctx.lineTo(sawX, sawY);
-    ctx.stroke();
-
+  for (let i = 0; i < count; i += 1) {
+    const left = x + i * width;
+    ctx.fillStyle = "#7f1d1d";
+    ctx.fillRect(left, y + spike.height - 5, width, 5);
     ctx.fillStyle = "#ef4444";
     ctx.beginPath();
-    ctx.arc(sawX, sawY, hazard.radius, 0, Math.PI * 2);
+    ctx.moveTo(left, y + spike.height);
+    ctx.lineTo(left + width / 2, y);
+    ctx.lineTo(left + width, y + spike.height);
+    ctx.closePath();
     ctx.fill();
-
-    ctx.strokeStyle = "#fee2e2";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(sawX, sawY, hazard.radius * 0.55, 0, Math.PI * 2);
-    ctx.stroke();
+    ctx.fillStyle = "#fecaca";
+    ctx.fillRect(left + width / 2 - 1, y + 5, 2, 8);
   }
+}
+
+function drawMovingHazard(hazard) {
+  const x = screenX(hazard.currentX);
+  const y = screenY(hazard.currentY);
+  ctx.fillStyle = "#7f1d1d";
+  ctx.fillRect(x, y, hazard.width, hazard.height);
+  ctx.fillStyle = "#dc2626";
+  ctx.fillRect(x + 4, y + 4, hazard.width - 8, hazard.height - 8);
+  ctx.fillStyle = "#fecaca";
+  ctx.fillRect(x + 12, y + 12, hazard.width - 24, hazard.height - 24);
+}
+
+function drawRotatingHazard(hazard) {
+  const centerX = screenX(hazard.x);
+  const centerY = screenY(hazard.y);
+  const sawX = screenX(hazard.sawX);
+  const sawY = screenY(hazard.sawY);
+  ctx.strokeStyle = "#7f1d1d";
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(centerX, centerY);
+  ctx.lineTo(sawX, sawY);
+  ctx.stroke();
+  ctx.fillStyle = "#991b1b";
+  ctx.fillRect(centerX - 5, centerY - 5, 10, 10);
+  const pattern = ["..S..", ".SSS.", "SSWSS", ".SSS.", "..S.."];
+  drawPixelGrid(pattern, { S: "#ef4444", W: "#fee2e2" }, sawX - 10, sawY - 10, 4);
+}
+
+function drawFinish() {
+  const allGems = activeMap.gems.every((gem) => gem.collected);
+  const x = screenX(activeMap.finish.x);
+  const y = screenY(activeMap.finish.y);
+  ctx.fillStyle = allGems ? "#facc15" : "#64748b";
+  ctx.fillRect(x, y, activeMap.finish.width, activeMap.finish.height);
+  ctx.fillStyle = allGems ? "#fef3c7" : "#cbd5e1";
+  ctx.fillRect(x + 12, y + 12, activeMap.finish.width - 24, activeMap.finish.height - 24);
+  ctx.fillStyle = "#123047";
+  ctx.fillRect(x + activeMap.finish.width / 2 - 5, y + 18, 10, activeMap.finish.height - 24);
 }
 
 function drawPlayer() {
-  const x = screenX(player.x);
-  const y = screenY(player.y);
-  const centerX = x + player.width / 2;
+  const scale = 4;
+  const spriteKey = player.animation === "run" ? (Math.floor(frameCount / 10) % 2 === 0 ? "run1" : "run2") : player.animation;
+  const sprite = playerSprites[spriteKey] || playerSprites.idle;
+  const x = screenX(player.x) - 3;
+  const y = screenY(player.y) + 2;
 
   if (dashTrailCounter > 0) {
-    ctx.fillStyle = "rgba(14, 165, 233, 0.25)";
-    ctx.fillRect(x - player.facing * 28, y + 10, player.width, player.height - 14);
+    ctx.fillStyle = "rgba(34, 211, 238, 0.25)";
+    ctx.fillRect(screenX(player.x) - player.facing * 34, screenY(player.y) + 8, player.width, player.height - 12);
   }
 
-  ctx.fillStyle = "rgba(18, 48, 71, 0.22)";
-  ctx.beginPath();
-  ctx.ellipse(centerX, y + player.height + 4, player.width * 0.45, 5, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (invincibleCounter > 0 && Math.floor(frameCount / 5) % 2 === 0) return;
 
-  ctx.fillStyle = isDashing() ? "#0ea5e9" : "#f97316";
-  ctx.fillRect(x + 4, y + 12, player.width - 8, player.height - 12);
+  drawPixelGrid(sprite, playerPalette, x, y, scale, player.facing < 0);
+}
 
-  ctx.fillStyle = isDashing() ? "#67e8f9" : "#fb923c";
-  ctx.beginPath();
-  ctx.arc(centerX, y + 14, player.width * 0.43, 0, Math.PI * 2);
-  ctx.fill();
+function drawHeartsHud() {
+  for (let i = 0; i < maxHealth; i += 1) {
+    const x = 18 + i * 26;
+    const y = 18;
+    const pattern = [".R.R.", "RRRRR", "RRRRR", ".RRR.", "..R.."];
+    drawPixelGrid(pattern, { R: i < health ? "#ef4444" : "#94a3b8" }, x, y, 4);
+  }
+}
 
-  ctx.fillStyle = "#123047";
-  ctx.fillRect(x + 10, y + 13, 5, 5);
-  ctx.fillRect(x + player.width - 15, y + 13, 5, 5);
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(x + 12, y + 14, 2, 2);
-  ctx.fillRect(x + player.width - 13, y + 14, 2, 2);
-
-  ctx.fillStyle = "#123047";
-  ctx.fillRect(x + 8, y + player.height - 6, 8, 6);
-  ctx.fillRect(x + player.width - 16, y + player.height - 6, 8, 6);
+function drawGame() {
+  drawBackground();
+  for (const platform of activeMap.platforms) drawPlatform(platform);
+  for (const gem of activeMap.gems) drawGem(gem);
+  for (const heart of activeMap.hearts) drawHeart(heart);
+  drawFinish();
+  for (const spike of activeMap.spikes) drawSpike(spike);
+  for (const hazard of activeMap.movingHazards) drawMovingHazard(hazard);
+  for (const hazard of activeMap.rotatingHazards) drawRotatingHazard(hazard);
+  drawPlayer();
+  drawHeartsHud();
+  drawDeathFlash();
+  drawWinMessage();
 }
 
 function drawDeathFlash() {
-  if (deathFlashCounter <= 0) {
-    return;
-  }
-
-  ctx.fillStyle = `rgba(239, 68, 68, ${deathFlashCounter / 90})`;
+  if (deathFlashCounter <= 0) return;
+  ctx.fillStyle = `rgba(239, 68, 68, ${deathFlashCounter / 80})`;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
 function drawWinMessage() {
-  if (!hasWon) {
-    return;
-  }
-
+  if (!hasWon) return;
   ctx.fillStyle = "rgba(18, 48, 71, 0.78)";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-
   ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
   ctx.fillRect(130, 145, 540, 160);
-
   ctx.strokeStyle = "#ffd84d";
   ctx.lineWidth = 6;
   ctx.strokeRect(130, 145, 540, 160);
-
-  ctx.font = "bold 40px Arial";
+  ctx.font = "bold 38px Arial";
   ctx.textAlign = "center";
   ctx.fillStyle = "#123047";
-  ctx.fillText("You reached the summit!", canvas.width / 2, canvas.height / 2 - 18);
-
-  ctx.font = "21px Arial";
+  ctx.fillText("Summit Cleared!", canvas.width / 2, canvas.height / 2 - 18);
+  ctx.font = "20px Arial";
   ctx.fillStyle = "#2f7d4f";
-  ctx.fillText("All gems collected. Press Restart or R.", canvas.width / 2, canvas.height / 2 + 30);
+  ctx.fillText("Press R or Restart to play again.", canvas.width / 2, canvas.height / 2 + 30);
   ctx.textAlign = "left";
 }
 
-function draw() {
-  frameCount += 1;
+function showPanel(nextMode) {
+  menuPanel.classList.toggle("hidden", nextMode !== "menu");
+  controlsPanel.classList.toggle("hidden", nextMode !== "controls");
+  editorPanel.classList.toggle("hidden", nextMode !== "editor");
+  hud.classList.toggle("hidden", nextMode !== "game");
+}
+
+function drawMenuBackdrop() {
+  camera.x = 0;
+  camera.y = 1200;
   drawBackground();
-  drawPlatforms();
-  drawCoins();
-  drawHazards();
-  drawPlayer();
-  drawDeathFlash();
-  drawWinMessage();
+  ctx.fillStyle = "rgba(18, 48, 71, 0.25)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "bold 34px Arial";
+  ctx.fillStyle = "#ffffff";
+  ctx.textAlign = "center";
+  ctx.fillText("Choose a route above", canvas.width / 2, canvas.height / 2);
+  ctx.textAlign = "left";
+}
+
+function drawEditor() {
+  const map = editorMap;
+  camera.x = editorCamera.x;
+  camera.y = editorCamera.y;
+  drawBackground();
+  drawEditorGrid(map);
+  for (const platform of map.platforms) drawPlatform(platform);
+  for (const gem of map.gems) drawGem(gem);
+  for (const heart of map.hearts) drawHeart(heart);
+  drawFinishForMap(map);
+  for (const spike of map.spikes) drawSpike(spike);
+  updateHazards(map);
+  for (const hazard of map.movingHazards) drawMovingHazard(hazard);
+  for (const hazard of map.rotatingHazards) drawRotatingHazard(hazard);
+  drawEditorStart(map.start);
+}
+
+function drawFinishForMap(map) {
+  const oldMap = activeMap;
+  activeMap = map;
+  drawFinish();
+  activeMap = oldMap;
+}
+
+function drawEditorStart(start) {
+  const x = screenX(start.x);
+  const y = screenY(start.y);
+  ctx.fillStyle = "#22c55e";
+  ctx.fillRect(x, y, 34, 48);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(x + 9, y + 10, 16, 8);
+}
+
+function drawEditorGrid(map) {
+  ctx.strokeStyle = "rgba(18, 48, 71, 0.16)";
+  ctx.lineWidth = 1;
+  const startX = Math.floor(camera.x / tileSize) * tileSize;
+  const startY = Math.floor(camera.y / tileSize) * tileSize;
+
+  for (let x = startX; x < camera.x + canvas.width; x += tileSize) {
+    ctx.beginPath();
+    ctx.moveTo(screenX(x), 0);
+    ctx.lineTo(screenX(x), canvas.height);
+    ctx.stroke();
+  }
+
+  for (let y = startY; y < camera.y + canvas.height; y += tileSize) {
+    ctx.beginPath();
+    ctx.moveTo(0, screenY(y));
+    ctx.lineTo(canvas.width, screenY(y));
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = "#123047";
+  ctx.strokeRect(screenX(0), screenY(0), map.world.width, map.world.height);
+}
+
+function screenToWorld(event) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  return {
+    x: (event.clientX - rect.left) * scaleX + camera.x,
+    y: (event.clientY - rect.top) * scaleY + camera.y
+  };
+}
+
+function snap(value) {
+  return Math.floor(value / tileSize) * tileSize;
+}
+
+function placeEditorObject(worldPoint) {
+  const x = snap(worldPoint.x);
+  const y = snap(worldPoint.y);
+  if (editorTool === "erase") {
+    eraseEditorObject(x, y);
+    return;
+  }
+  if (editorTool === "platform") editorMap.platforms.push({ x, y, width: tileSize * 3, height: 24 });
+  if (editorTool === "spike") editorMap.spikes.push({ x, y: y + 18, width: tileSize, height: 22 });
+  if (editorTool === "gem") editorMap.gems.push({ x: x + 10, y: y + 10, collected: false });
+  if (editorTool === "heart") editorMap.hearts.push({ x: x + 10, y: y + 10, collected: false });
+  if (editorTool === "start") editorMap.start = { x, y: y - 8 };
+  if (editorTool === "finish") editorMap.finish = { x, y, width: tileSize * 2, height: tileSize * 2 };
+  if (editorTool === "moving") editorMap.movingHazards.push({ x, y, width: 40, height: 40, axis: "x", distance: 100, speed: 0.035 });
+  if (editorTool === "rotating") editorMap.rotatingHazards.push({ x: x + 20, y: y + 20, length: 70, radius: 15, speed: 0.035 });
+  saveEditorMap();
+}
+
+function eraseEditorObject(x, y) {
+  const pointBox = { x, y, width: tileSize, height: tileSize };
+  editorMap.platforms = editorMap.platforms.filter((item) => !rectanglesOverlap(pointBox, item));
+  editorMap.spikes = editorMap.spikes.filter((item) => !rectanglesOverlap(pointBox, item));
+  editorMap.gems = editorMap.gems.filter((item) => !rectanglesOverlap(pointBox, boxFromPoint(item, 18)));
+  editorMap.hearts = editorMap.hearts.filter((item) => !rectanglesOverlap(pointBox, boxFromPoint(item, 20)));
+  editorMap.movingHazards = editorMap.movingHazards.filter((item) => !rectanglesOverlap(pointBox, { x: item.x, y: item.y, width: item.width, height: item.height }));
+  editorMap.rotatingHazards = editorMap.rotatingHazards.filter((item) => Math.abs(item.x - x) > 50 || Math.abs(item.y - y) > 50);
+  saveEditorMap();
+}
+
+function setEditorTool(tool) {
+  editorTool = tool;
+  editorStatus.textContent = `Tool: ${tool}. Left click places, right click erases.`;
+  for (const button of toolButtons) {
+    button.classList.toggle("active", button.dataset.tool === tool);
+  }
+}
+
+function saveEditorMap() {
+  localStorage.setItem("summitGemRunnerCustomMap", JSON.stringify(editorMap));
+}
+
+function loadEditorMap() {
+  const saved = localStorage.getItem("summitGemRunnerCustomMap");
+  if (!saved) return false;
+  try {
+    editorMap = JSON.parse(saved);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function exportEditorMap() {
+  mapJson.value = JSON.stringify(editorMap, null, 2);
+}
+
+function importEditorMap() {
+  try {
+    const parsed = JSON.parse(mapJson.value);
+    editorMap = parsed;
+    saveEditorMap();
+    editorStatus.textContent = "Imported map JSON.";
+  } catch {
+    editorStatus.textContent = "Import failed: invalid JSON.";
+  }
+}
+
+function updateEditorCamera() {
+  const speed = 12;
+  if (keys.ArrowLeft || keys.KeyA) editorCamera.x -= speed;
+  if (keys.ArrowRight || keys.KeyD) editorCamera.x += speed;
+  if (keys.ArrowUp || keys.KeyW) editorCamera.y -= speed;
+  if (keys.ArrowDown || keys.KeyS) editorCamera.y += speed;
+  editorCamera.x = clamp(editorCamera.x, 0, editorMap.world.width - canvas.width);
+  editorCamera.y = clamp(editorCamera.y, 0, editorMap.world.height - canvas.height);
+}
+
+function update() {
+  frameCount += 1;
+
+  if (mode === "playing") updateGame();
+  if (mode === "editor") updateEditorCamera();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (mode === "playing") drawGame();
+  else if (mode === "editor") drawEditor();
+  else drawMenuBackdrop();
 }
 
 function gameLoop() {
@@ -751,47 +958,99 @@ function gameLoop() {
   requestAnimationFrame(gameLoop);
 }
 
+startDefaultButton.addEventListener("click", function () {
+  startGame(defaultMap, "Default Map");
+});
+
+editorButton.addEventListener("click", function () {
+  if (!editorMap && !loadEditorMap()) editorMap = createBlankEditorMap();
+  mode = "editor";
+  showPanel("editor");
+  setEditorTool(editorTool);
+});
+
+controlsButton.addEventListener("click", function () {
+  mode = "controls";
+  showPanel("controls");
+});
+
+controlsBackButton.addEventListener("click", function () {
+  mode = "menu";
+  showPanel("menu");
+});
+
+editorBackButton.addEventListener("click", function () {
+  mode = "menu";
+  showPanel("menu");
+});
+
+playCustomButton.addEventListener("click", function () {
+  saveEditorMap();
+  startGame(editorMap, "Custom Map");
+});
+
+clearMapButton.addEventListener("click", function () {
+  editorMap = createBlankEditorMap();
+  saveEditorMap();
+});
+
+saveMapButton.addEventListener("click", saveEditorMap);
+loadMapButton.addEventListener("click", loadEditorMap);
+exportMapButton.addEventListener("click", exportEditorMap);
+importMapButton.addEventListener("click", importEditorMap);
+restartButton.addEventListener("click", function () { restartCurrentMap(); });
+
+for (const button of toolButtons) {
+  button.addEventListener("click", function () {
+    setEditorTool(button.dataset.tool);
+  });
+}
+
+canvas.addEventListener("contextmenu", function (event) {
+  if (mode === "editor") event.preventDefault();
+});
+
+canvas.addEventListener("mousedown", function (event) {
+  if (mode !== "editor") return;
+  event.preventDefault();
+  const point = screenToWorld(event);
+  if (event.button === 2) eraseEditorObject(snap(point.x), snap(point.y));
+  else placeEditorObject(point);
+});
+
 window.addEventListener("keydown", function (event) {
-  if (
-    event.code === "ArrowLeft" ||
-    event.code === "ArrowRight" ||
-    event.code === "ArrowUp" ||
-    event.code === "Space" ||
-    event.code === "ShiftLeft" ||
-    event.code === "ShiftRight"
-  ) {
+  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space", "ShiftLeft", "ShiftRight"].includes(event.code)) {
     event.preventDefault();
   }
 
   keys[event.code] = true;
 
-  if (isJumpKey(event.code) && !event.repeat) {
-    jumpBufferCounter = jumpBufferFrames;
+  if (mode === "playing") {
+    if (isJumpKey(event.code) && !event.repeat) jumpBufferCounter = jumpBufferFrames;
+    if (isDashKey(event.code) && !event.repeat) startDash();
+    if (event.code === "KeyR" && !event.repeat) restartCurrentMap();
   }
 
-  if (isDashKey(event.code) && !event.repeat) {
-    startDash();
-  }
-
-  if (event.code === "KeyR" && !event.repeat) {
-    resetGame();
+  if (mode === "editor") {
+    const shortcuts = {
+      Digit1: "platform", Digit2: "spike", Digit3: "gem", Digit4: "heart",
+      Digit5: "start", Digit6: "finish", Digit7: "moving", Digit8: "rotating", Digit9: "erase"
+    };
+    if (shortcuts[event.code]) setEditorTool(shortcuts[event.code]);
   }
 });
 
 window.addEventListener("keyup", function (event) {
   keys[event.code] = false;
 
-  // Variable jump height only cuts speed during the early part of a jump.
-  // A quick tap cuts more upward speed, while a held jump keeps the full launch.
-  if (isJumpKey(event.code) && player.velocityY < 0 && variableJumpCounter > 0) {
+  if (mode === "playing" && isJumpKey(event.code) && player.velocityY < 0 && variableJumpCounter > 0) {
     player.velocityY *= shortJumpCut;
     variableJumpCounter = 0;
   }
 });
 
-restartButton.addEventListener("click", function () {
-  resetGame();
-});
-
-resetGame();
+editorMap = createBlankEditorMap();
+loadEditorMap();
+showPanel("menu");
+updateScore();
 gameLoop();

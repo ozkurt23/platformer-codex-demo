@@ -3,16 +3,59 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Canvas Coin Platformer</title>
+  <title>Summit Gem Runner</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main class="game-shell">
-    <h1>Canvas Coin Platformer</h1>
+    <h1>Summit Gem Runner</h1>
 
-    <div class="hud">
-      <p id="score">Coins: 0 / 0</p>
+    <section id="menuPanel" class="panel">
+      <h2>Main Menu</h2>
+      <button id="startDefaultButton" type="button">Start Default Map</button>
+      <button id="editorButton" type="button">Custom Map Editor</button>
+      <button id="controlsButton" type="button">Controls / How to Play</button>
+    </section>
+
+    <section id="controlsPanel" class="panel hidden">
+      <h2>Controls</h2>
+      <p>Move with A/D or arrow keys. Jump with Space, W, or Up. Press jump again in the air to double jump.</p>
+      <p>Dash only while airborne with Shift or J. Hold Up/W for upward or diagonal air dashes.</p>
+      <p>Collect every gem, avoid hazards, use hearts to heal, and reach the finish gate.</p>
+      <button id="controlsBackButton" type="button">Back</button>
+    </section>
+
+    <div id="hud" class="hud hidden">
+      <div>
+        <p id="score">Gems: 0 / 0</p>
+        <p id="statusText">Health: 3</p>
+      </div>
       <button id="restartButton" type="button">Restart</button>
+    </div>
+
+    <div id="editorPanel" class="editor-panel hidden">
+      <div class="editor-tools">
+        <button data-tool="platform" type="button">Platform</button>
+        <button data-tool="spike" type="button">Spike</button>
+        <button data-tool="gem" type="button">Gem</button>
+        <button data-tool="heart" type="button">Heart</button>
+        <button data-tool="start" type="button">Start</button>
+        <button data-tool="finish" type="button">Finish</button>
+        <button data-tool="moving" type="button">Moving Hazard</button>
+        <button data-tool="rotating" type="button">Rotating Hazard</button>
+        <button data-tool="erase" type="button">Erase</button>
+      </div>
+      <div class="editor-actions">
+        <button id="playCustomButton" type="button">Play Custom Map</button>
+        <button id="clearMapButton" type="button">Clear Map</button>
+        <button id="saveMapButton" type="button">Save</button>
+        <button id="loadMapButton" type="button">Load</button>
+        <button id="exportMapButton" type="button">Export</button>
+        <button id="importMapButton" type="button">Import</button>
+        <button id="editorBackButton" type="button">Back to Menu</button>
+      </div>
+      <textarea id="mapJson" rows="4" spellcheck="false" placeholder="Exported map JSON appears here. Paste JSON here and click Import to load it."></textarea>
+      <p id="editorStatus">Tool: Platform. Left click places, right click erases.</p>
     </div>
 
     <canvas id="gameCanvas" width="800" height="450" aria-label="2D platform game"></canvas>
