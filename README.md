@@ -1,88 +1,82 @@
 # Summit Gem Runner
 
-A browser-based 2D precision platformer built with plain HTML, CSS, and JavaScript Canvas. The game uses the CC0 Kenney Pixel Platformer asset pack for pixel-art sprites and keeps Canvas-drawn fallbacks if images fail to load. There are no npm packages or build tools.
+Summit Gem Runner is a playable browser-based precision platformer built with
+plain HTML, CSS, and JavaScript Canvas. It includes a handcrafted vertical map,
+health and hazards, double jump and air dash movement, and a grid-based custom
+map editor with local save/import/export support.
 
-## Run locally
+The project deliberately has no package manager, build step, server framework,
+or runtime dependency beyond a modern browser.
 
-Start a local server from the project folder:
+## Current Status
+
+The default map and custom-map workflow are playable. Custom maps are stored in
+the browser's `localStorage`; there is no backend, account system, multiplayer,
+or cross-device persistence. Canvas-drawn fallbacks keep the game usable if a
+sprite fails to load.
+
+## Run
+
+From the repository root:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open this URL in your browser:
-
-```text
-http://localhost:8000
-```
-
-## Main menu
-
-The game starts at a menu instead of immediately launching the level.
-
-- `Start Default Map`: play the handcrafted tower map.
-- `Custom Map Editor`: build and play a simple custom map.
-- `Controls / How to Play`: view movement and objective help.
+Open <http://localhost:8000>, then choose **Start Default Map** or
+**Custom Map Editor**.
 
 ## Controls
 
-- `ArrowLeft` or `A`: move left
-- `ArrowRight` or `D`: move right
-- `Space`, `W`, or `ArrowUp`: jump / double jump
-- `Shift` or `J`: air dash
-- Hold `ArrowUp` or `W` while dashing: dash upward or diagonally
-- `R` or the `Restart` button: restart the current map
+- Move: `A` / `D` or left / right arrows
+- Jump and double jump: `Space`, `W`, or up arrow
+- Air dash: `Shift` or `J`
+- Upward/diagonal dash: hold `W` or up while dashing
+- Restart: `R` or the on-screen Restart button
 
-## Goal
+Collect every gem to open the finish gate. Hazards remove one of three health
+points; hearts restore health. Falling or losing all health restarts the map.
 
-Collect every gem, survive the hazards, and reach the finish gate. The finish opens only after all gems are collected.
+## Custom Map Editor
 
-## Art assets
+Choose a platform, spike, gem, heart, start, finish, moving-hazard,
+rotating-hazard, or erase tool and click the canvas. Right-click also erases.
+Use movement keys to pan while editing.
 
-The pixel assets are from Kenney Pixel Platformer: https://kenney.nl/assets/pixel-platformer
+- **Save / Load** uses browser `localStorage`.
+- **Export** writes JSON to the text area.
+- **Import** replaces the editor map with valid pasted JSON.
+- **Play Custom Map** runs the current editor state.
 
-License: Creative Commons CC0. Attribution is not required by the license, but this project keeps this note for clarity. Extracted files are stored in `assets/kenney-pixel-platformer/`.
+## Validation
 
-## Camera
+There is no automated gameplay suite. The lightweight static checks are:
 
-The camera uses horizontal center-follow and vertical deadzone behavior. Horizontally, the player stays near the center of the screen and `camera.x` clamps to world bounds. Vertically, small jumps inside the safe central band do not move the camera; the camera moves only when the player leaves that vertical band.
+```bash
+node --check src/main.js
+python3 -m http.server 8000
+curl --fail http://localhost:8000/
+```
 
-## Health
+After code or map changes, manually verify the default-map objective, damage
+and restart behavior, movement abilities, and editor save/import/play flow in a
+browser.
 
-The player starts with 3 health. Hazards deal 1 damage and trigger brief invincibility frames. At 0 health, the current map restarts from the beginning. Falling out of the world also restarts the current map.
+## Structure
 
-Heart pickups restore 1 health up to a maximum of 3.
+- `index.html` — menu, HUD, editor controls, and canvas
+- `style.css` — page, menu, HUD, editor, and canvas styling
+- `src/main.js` — maps, state, physics, rendering, hazards, editor, and loop
+- `assets/kenney-pixel-platformer/` — only the CC0 sprites used by the game and
+  their license note
 
-## Custom map editor
+The single JavaScript file is intentional for this small no-build project. If
+it grows substantially, separate map data, engine logic, and editor logic
+before adding a framework.
 
-The editor is grid-based. Pick a tool, then click the canvas to place objects. Right click or use the erase tool to remove objects.
+## Assets
 
-Editor tools:
-
-- Platform
-- Spike
-- Gem
-- Heart
-- Player start
-- Finish area
-- Moving hazard
-- Rotating hazard
-- Erase
-
-Editor actions:
-
-- `Play Custom Map`: starts the current custom map.
-- `Clear Map`: resets the editor to a blank starter map.
-- `Save` / `Load`: stores or loads the custom map from `localStorage`.
-- `Export`: writes map JSON into the textarea.
-- `Import`: loads map JSON from the textarea.
-- `Back to Menu`: returns to the main menu.
-
-While editing, use movement keys to pan around the map.
-
-## Files
-
-- `index.html`: page structure, menu, HUD, editor controls, canvas
-- `style.css`: page, menu, HUD, editor, and canvas styling
-- `src/main.js`: game state, movement, maps, health, camera, sprite loading/fallback drawing, hazards, editor, and game loop
-- `assets/kenney-pixel-platformer/`: extracted CC0 image assets from Kenney Pixel Platformer
+Sprites come from the
+[Kenney Pixel Platformer](https://kenney.nl/assets/pixel-platformer) pack under
+Creative Commons CC0. Attribution is not required, but the source and license
+are retained in `assets/kenney-pixel-platformer/ASSET_LICENSE.md`.
